@@ -37,10 +37,11 @@
 8. [Key findings](#key-findings)
 9. [Requirements](#requirements)
 10. [Setup and run](#setup-and-run)
-11. [Reproducing every table and figure](#reproducing-every-table-and-figure)
-12. [Limitations](#limitations)
-13. [Citation](#citation)
-14. [License](#license)
+11. [Trained models and split manifest](#trained-models-and-split-manifest)
+12. [Reproducing every table and figure](#reproducing-every-table-and-figure)
+13. [Limitations](#limitations)
+14. [Citation](#citation)
+15. [License](#license)
 
 ---
 
@@ -92,7 +93,8 @@ Brain-Tumor-MRI-Leakage-Benchmark/
 │   └── README.md                  # how to download the datasets (not redistributed here)
 ├── notebooks/
 │   ├── run_all.ipynb              # one-click pipeline for Kaggle / Colab
-│   └── grouping_sensitivity.ipynb # grouped CV under three alternative groupings (Kaggle)
+│   ├── grouping_sensitivity.ipynb # grouped CV under three alternative groupings (Kaggle)
+│   └── gpu_latency.ipynb          # GPU inference time of the four networks (Kaggle)
 ├── scripts/
 │   ├── common.py                  # data loading, models, training, metrics (shared)
 │   ├── s00_audit.py               # dataset accounting and release detection
@@ -101,17 +103,22 @@ Brain-Tumor-MRI-Leakage-Benchmark/
 │   ├── s03_test.py                # final models on the official test partition
 │   ├── s04_explain.py             # occlusion probes, Grad-CAM, glioma error analysis
 │   ├── s05_latency.py             # parameters, GFLOPs, measured CPU latency
+│   ├── s05b_gpu_latency.py        # measured GPU latency
 │   ├── s06_report.py              # aggregates every run into summary values and figures
 │   ├── s07_source_analysis.py     # results by duplicate status and image source
-│   └── s08_revision2_analysis.py  # calibration, paired differences, source x twin table, predictive values
+│   ├── s08_revision2_analysis.py  # calibration, paired differences, source x twin table, predictive values
+│   ├── s09_split_manifest.py      # split manifest and patients per fold
+│   └── s10_revision3_figures.py   # Figures 2, 3 and 4
 ├── results/                       # every per-run result of the study (JSON / CSV)
 │   ├── audit_summary.json, dedup_summary.json, groups.csv, duplicate_links.csv, ...
 │   ├── dedup_098/                 # sensitivity analysis at NCC >= 0.98
-│   ├── cv/grouped/, cv/naive/     # one JSON per (model, mode, seed, fold)
+│   ├── cv/grouped/, cv/naive/     # one JSON per (model, mode, seed, fold); *_idx.npy = held-out fold indices
 │   ├── test/                      # final models: metrics and per-image predictions
 │   ├── explain/                   # occlusion, metadata probe, glioma error tables
 │   ├── sensitivity/               # grouped CV under three alternative groupings (group lists + one JSON per run)
-│   └── revision2/                 # summary values of the additional analyses
+│   ├── revision2/                 # summary values of the additional analyses
+│   └── revision3/                 # split manifest, patients per fold, GPU latency
+├── models/                        # trained weights of the three final EfficientNet-B0 models
 ├── figures/                       # all figures of the paper (fig01–fig08)
 └── tables/                        # main tables of the paper as CSV
 ```
@@ -317,14 +324,14 @@ Tumour versus no tumour, from the sensitivity (99.3 ± 0.5%) and specificity (97
 
 ### 8. Computational cost
 
-| Model | Params (M) | GFLOPs | Weights (MB) | CPU latency, batch 1 (ms) |
-|:--|:--:|:--:|:--:|:--:|
-| EfficientNet-B0 | 4.01 | 0.77 | 16.3 | 41.5 (p95 43.8) |
-| MobileNetV3-Large | 4.21 | 0.43 | 17.0 | 24.7 |
-| ShuffleNetV2 1.0× | 1.26 | 0.29 | 5.2 | 22.3 |
-| ResNet-18 | 11.18 | 3.63 | 44.8 | 37.2 |
+| Model | Params (M) | GFLOPs | Weights (MB) | CPU latency, batch 1 (ms) | GPU latency, batch 1 (ms) | GPU, batch 32 (ms per image) |
+|:--|:--:|:--:|:--:|:--:|:--:|:--:|
+| EfficientNet-B0 | 4.01 | 0.77 | 16.3 | 41.5 (p95 43.8) | 7.8 (p95 8.3) | 1.2 |
+| MobileNetV3-Large | 4.21 | 0.43 | 17.0 | 24.7 | 6.0 | 0.7 |
+| ShuffleNetV2 1.0× | 1.26 | 0.29 | 5.2 | 22.3 | 5.8 | 0.4 |
+| ResNet-18 | 11.18 | 3.63 | 44.8 | 37.2 | 3.1 | 1.0 |
 
-Intel Xeon CPU @ 2.00 GHz, 2 threads, PyTorch 2.11, fp32, median of 200 runs after 20 warm-up runs. CPU latency does not follow GFLOPs: ResNet-18 needs 4.7× the operations of EfficientNet-B0 yet runs faster.
+Latency is the wall-clock time of one forward pass of one 224 × 224 image (batch size 1), not amortised throughput. CPU: Intel Xeon @ 2.00 GHz, 2 threads, PyTorch 2.11, fp32, median of 200 passes after 20 warm-up passes. GPU: NVIDIA Tesla T4, CUDA 13.0, cuDNN 9.27, fp32, device synchronised before and after each pass, median of 200 passes after 50 warm-up passes. Latency does not follow GFLOPs: ResNet-18 needs 4.7× the operations of EfficientNet-B0 yet runs faster on both devices.
 
 ---
 
@@ -401,6 +408,9 @@ python scripts/s05_latency.py --out $OUT --weights $OUT/test/efficientnet_b0__tw
 python scripts/s06_report.py --out $OUT --data_root $DATA
 python scripts/s07_source_analysis.py --out $OUT
 python scripts/s08_revision2_analysis.py --results $OUT --tables tables
+python scripts/s09_split_manifest.py --results $OUT --tables tables
+python scripts/s10_revision3_figures.py --results $OUT --figures figures
+python scripts/s05b_gpu_latency.py --out $OUT/revision3   # on a CUDA GPU
 ```
 
 Every training step is resumable: a finished (model, mode, seed, fold) is skipped when the command is re-run. Add `--smoke` to any training script for a fast end-to-end check on CPU.
@@ -421,6 +431,31 @@ The grouping-sensitivity runs themselves (45 training runs, about 5 GPU hours on
 
 ---
 
+## Trained models and split manifest
+
+The [`models/`](models/) folder contains the weights of the three final EfficientNet-B0 models (two-stage fine-tuning, seeds 0, 1 and 2) evaluated on the official test partition in the paper. They are the exact models reported, not retrained copies.
+
+```python
+import torch
+from scripts.common import Config, build_model
+cfg = Config(); cfg.pretrained = False
+model, _ = build_model("efficientnet_b0", cfg)
+model.load_state_dict(torch.load("models/efficientnet_b0__two_stage__s0.pt", map_location="cpu", weights_only=True))
+model.eval()   # input: 224 x 224 RGB, ImageNet normalisation; classes: glioma, meningioma, notumor, pituitary
+```
+
+[`results/revision3/split_manifest.csv`](results/revision3/split_manifest.csv) gives, for every image, its partition, duplicate/patient group, recovered figshare patient identifier (blank when none) and its held-out cross-validation fold for seeds 0, 1 and 2. [`tables/patients_per_fold.csv`](tables/patients_per_fold.csv) gives the number of images and identified patients in every held-out fold. No identified patient appears in both a held-out fold and its training folds in any of the 15 runs (42–52 patients per held-out fold). The official test partition contains 210 identified patients, 209 of whom also appear in the training partition.
+
+The seeds 0, 1 and 2 determine the fold assignment, weight initialisation, data order, validation split and bootstrap resampling of each run; all other settings are fixed in `Config` in [`scripts/common.py`](scripts/common.py).
+
+| File | MD5 |
+|:--|:--|
+| `efficientnet_b0__two_stage__s0.pt` | `152e5983ab06b93e9594bcb252ac8a77` |
+| `efficientnet_b0__two_stage__s1.pt` | `c598fecd8aae7ba486e42256af8d60fe` |
+| `efficientnet_b0__two_stage__s2.pt` | `029568168bb6961bda162d16c2cbf5ce` |
+
+---
+
 ## Reproducing every table and figure
 
 | Paper item | Repository file | Produced by |
@@ -429,13 +464,16 @@ The grouping-sensitivity runs themselves (45 training runs, about 5 GPU hours on
 | Table 3 — cross-validation | `tables/table3_cross_validation.csv`, `tables/table3_cross_validation_grouping_sensitivity.csv` | `s02_cv.py` → `s06_report.py`; `notebooks/grouping_sensitivity.ipynb` → `s08_revision2_analysis.py` |
 | Table 4 — per-class CV | `results/manuscript_values.json` (`CV_*`) | `s06_report.py` |
 | Table 5 — baselines and ablations | `tables/table5_baselines_and_ablations.csv`, `tables/table5a_calibration_and_paired_differences.csv`, `tables/table5b_no_twin_calibration.csv` | `s02_cv.py`, `s03_test.py`, `s05_latency.py`, `s08_revision2_analysis.py` |
+| Patients per fold and split manifest | `tables/patients_per_fold.csv`, `results/revision3/split_manifest.csv` | `s09_split_manifest.py` |
+| GPU latency | `results/revision3/latency_gpu.json` | `s05b_gpu_latency.py`, `notebooks/gpu_latency.ipynb` |
 | Tables 6–7 — official test | `tables/table6_official_test.csv`, `results/manuscript_values.json` (`T_*`) | `s03_test.py` → `s06_report.py` |
 | Table 8 — subsets by twin and source | `tables/table8_test_subsets_by_twin_and_source.csv`, `tables/table8_calibration_by_test_subset.csv` | `s07_source_analysis.py`, `s08_revision2_analysis.py` |
 | Table 9 — accuracy by class, source and twin status | `tables/table9_accuracy_by_class_source_twin.csv` | `s08_revision2_analysis.py` |
 | Table 10 — predictive values | `tables/table10_predictive_values.csv` | `s08_revision2_analysis.py` |
 | Figure 1 | `figures/fig01_near_duplicate_pairs.png` | `s06_report.py` |
-| Figures 2–3 | `figures/fig02_cv_runs.png`, `figures/fig03_cv_confusion.png` | `s06_report.py` |
-| Figures 4, 5, 7 | `figures/fig04_test_confusion.png`, `fig05_source_effect.png`, `fig07_reliability.png` | `s07_source_analysis.py` |
+| Figures 2–3 | `figures/fig02_cv_runs.png`, `figures/fig03_cv_confusion.png` | `s10_revision3_figures.py` |
+| Figure 4 | `figures/fig04_test_confusion.png` | `s10_revision3_figures.py` |
+| Figures 5, 7 | `figures/fig05_source_effect.png`, `fig07_reliability.png` | `s07_source_analysis.py` |
 | Figures 6a, 6b, 8 | `figures/fig06a_glioma_to_no_tumour.png`, `fig06b_glioma_to_meningioma.png`, `fig08_gradcam_correct.png` | `s04_explain.py` |
 | All summary numbers | `results/manuscript_values.json`, `results/source_analysis.json`, `results/revision2/revision2_values.json` | `s06_report.py`, `s07_source_analysis.py`, `s08_revision2_analysis.py` |
 
