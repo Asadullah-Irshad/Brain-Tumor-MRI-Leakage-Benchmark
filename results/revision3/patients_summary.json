@@ -1,0 +1,14 @@
+{
+ "training_images": 5600,
+ "training_patients": 232,
+ "test_images": 1600,
+ "test_images_with_patient_id": 910,
+ "test_patients": 210,
+ "test_patients_also_in_training": 209,
+ "held_out_patients_min": 42,
+ "held_out_patients_max": 52,
+ "held_out_patients_median": 46.0,
+ "held_out_images_min": 999,
+ "held_out_images_max": 1286,
+ "patients_shared_max": 0
+}

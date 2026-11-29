@@ -1,0 +1,24 @@
+{
+ "env": {
+  "python": "3.13.16",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+  "processor": "x86_64",
+  "cpu_count": 4,
+  "torch": "2.11.0+cu130",
+  "torchvision": "0.26.0+cu130",
+  "cuda": "13.0",
+  "gpu": "Tesla T4",
+  "cpu_model": "Intel(R) Xeon(R) CPU @ 2.00GHz"
+ },
+ "gpu": "Tesla T4",
+ "cuda": "13.0",
+ "cudnn": 92700,
+ "precision": "fp32",
+ "input": [1, 3, 224, 224],
+ "models": {
+  "efficientnet_b0": {"params": 4012672, "weights_mb": 16.323675, "gpu_ms_median": 7.7692899999988185, "gpu_ms_p95": 8.30524039998295, "gpu_batch32_ms_per_image": 1.2129988125000324},
+  "resnet18": {"params": 11178564, "weights_mb": 44.784459, "gpu_ms_median": 3.145874999987086, "gpu_ms_p95": 3.2060106999921345, "gpu_batch32_ms_per_image": 0.9908441562496151},
+  "mobilenet_v3_large": {"params": 4207156, "weights_mb": 17.016475, "gpu_ms_median": 5.969420499994271, "gpu_ms_p95": 6.731267750022593, "gpu_batch32_ms_per_image": 0.7181286718749291},
+  "shufflenet_v2_x1_0": {"params": 1257704, "weights_mb": 5.194955, "gpu_ms_median": 5.838619999991579, "gpu_ms_p95": 6.30140649998765, "gpu_batch32_ms_per_image": 0.405577625000042}
+ }
+}
